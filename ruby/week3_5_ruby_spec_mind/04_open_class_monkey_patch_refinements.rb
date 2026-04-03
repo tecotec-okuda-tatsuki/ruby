@@ -25,6 +25,7 @@ section("公式リンク")
 # クラス再オープンと refinements の仕様を先に確認してから実行する。
 # 迷ったときは、必ずここに戻って正確な定義を確認してください。
 # Refinements は、モンキーパッチの副作用を抑える安全な拡張方法です。
+#「拡張はするんだけど，その拡張はあるスコープ内でのみ効く。スコープ外では元のまま」を実現する仕組み
 doc("https://docs.ruby-lang.org/en/3.3/syntax/modules_and_classes_rdoc.html")
 doc("https://docs.ruby-lang.org/en/3.3/syntax/refinements_rdoc.html")
 doc("https://guides.rubyonrails.org/active_support_core_extensions.html")
@@ -37,6 +38,7 @@ doc("https://guides.rubyonrails.org/active_support_core_extensions.html")
 section("オープンクラス")
 # 用語解説:
 # - **オープンクラス（open class）**: 既存クラスを再オープンして定義を追加・変更できる仕組み
+#   - 対象は自作クラスだけでなく、標準クラス（String/Array など）も含む
 #
 # なぜこれを学ぶのか:
 # Ruby はクラスを「定義して終わり」ではなく、あとから再オープンして拡張できる。
@@ -63,6 +65,17 @@ end
 user = User.new("Taro")
 result("user.greet", user.greet)
 
+# 標準クラスも同じように再オープンできる。
+# 例: 既存の String へ後から独自メソッドを追加する。
+class String
+  def otsukare
+    "#{self}、お疲れ様です！"
+  end
+end
+
+result('"田中さん".otsukare', "田中さん".otsukare)
+note("オープンクラスは定義を分散して書けるが、影響範囲はプロセス全体へ広がる")
+
 # monkey patch がプロセス全体に波及することを確認するセクション。
 
 # ------------------------------------------------------------
@@ -71,16 +84,22 @@ result("user.greet", user.greet)
 section("モンキーパッチ（全体影響）")
 # 用語解説:
 # - **モンキーパッチ（monkey patch）**: 既存クラス/モジュールへ外部から挙動を追加・変更すること
+# モンキーパッチ: 「適当にいじくり回す」というニュアンス
 #
 # なぜこれを学ぶのか:
 # 便利だがグローバル副作用が大きく、ライブラリ間衝突の温床になる。
 # そのため本番コードでは適用範囲を慎重に管理する必要がある。
+# 背景:
+# - 複数ライブラリが同じメソッド名を再定義すると「後から読み込まれた定義」が有効になる。
+# - 標準メソッドを書き換えると、別機能まで連鎖的に壊れる可能性がある。
 #
 # 何を確認するか:
 # String への追加メソッドがその場の全 String に効くこと。
+# 同名メソッド衝突で、読込順によって挙動が変わること。
 #
 # どう確認するか:
 # `class String` を再オープンして `shout` を追加し、任意の文字列リテラルで呼べるか確認する。
+# `Array#team_tag` を2回定義し、後勝ちで結果が変わることを確認する。
 # String を reopen すると、このプロセス内の全 String に影響する。
 class String
   def shout
@@ -91,6 +110,34 @@ end
 result('"ruby".shout', "ruby".shout)
 expected('"ruby".shout', "RUBY!!!")
 note("この定義はプロセス内の全 String に効く")
+
+# 衝突デモ: 同名メソッドを別箇所で再定義すると、後勝ちになる。
+class Array
+  def team_tag
+    "from_patch_a"
+  end
+end
+
+tag_before = [1, 2].team_tag
+
+class Array
+  def team_tag
+    "from_patch_b"
+  end
+end
+
+tag_after = [1, 2].team_tag
+result("Array#team_tag (A定義時)", tag_before)
+result("Array#team_tag (B再定義後)", tag_after)
+note("同名パッチの読込順で挙動が変わるため、障害時の原因特定コストが上がる")
+
+# 危険例（実行しない）:
+# class String
+#   def split(*)
+#     [] # 既存APIを破壊する実装
+#   end
+# end
+# `String#split` の上書きは、CSV解析・ログ処理など split 前提コード全体に波及する。
 
 # Refinements で拡張範囲を字句スコープへ限定できることを確認するセクション。
 
