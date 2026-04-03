@@ -1,0 +1,9 @@
+source "https://rubygems.org"
+
+ruby "~> 3.3.0"
+
+# Rails 内部章で使用
+gem "activerecord"
+gem "actionpack"
+gem "rack"
+gem "sqlite3"
